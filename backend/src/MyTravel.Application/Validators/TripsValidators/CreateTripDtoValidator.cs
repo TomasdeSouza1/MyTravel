@@ -14,7 +14,7 @@ public class CreateTripDtoValidator : AbstractValidator<CreateTripDto>
             .MaximumLength(120).WithMessage("El título no puede superar los 120 caracteres.");
 
         RuleFor(x => x.Description)
-            .MaximumLength(1000).WithMessage("La descripción no puede superar los 1000 caracteres.")
+            .MaximumLength(500).WithMessage("La descripción no puede superar los 500 caracteres.")
             .When(x => !string.IsNullOrWhiteSpace(x.Description));
 
         RuleFor(x => x.DestinationCountry)

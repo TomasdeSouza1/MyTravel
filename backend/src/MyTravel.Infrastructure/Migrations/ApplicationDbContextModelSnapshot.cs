@@ -193,8 +193,8 @@ namespace MyTravel.Infrastructure.Migrations
                         .HasColumnType("character varying(150)");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<int>("OrderIndex")
                         .HasColumnType("integer");
@@ -326,8 +326,8 @@ namespace MyTravel.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<string>("SeatNumber")
                         .HasMaxLength(10)
@@ -376,8 +376,8 @@ namespace MyTravel.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("Notes")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<decimal?>("TemperatureC")
                         .HasPrecision(5, 2)
@@ -421,8 +421,8 @@ namespace MyTravel.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("DestinationCity")
                         .IsRequired()

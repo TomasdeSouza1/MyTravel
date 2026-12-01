@@ -32,6 +32,6 @@ public class CreateItineraryDayDtoValidator : AbstractValidator<CreateItineraryD
                 .WithMessage("La temperatura debe estar en un rango realista entre -60°C y 60°C.");                  
                                                                                                                      
             RuleFor(x => x.Notes)                                                                                    
-                .MaximumLength(2000).WithMessage("Las notas del día no pueden superar los 2000 caracteres.");        
+                .MaximumLength(500).WithMessage("Las notas del día no pueden superar los 500 caracteres.");        
         }
 }
