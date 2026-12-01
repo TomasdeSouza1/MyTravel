@@ -23,6 +23,9 @@ using MyTravel.Application.Interfaces.Flights;
 using MyTravel.Infrastructure.Services.Flights;
 using MyTravel.Application.Interfaces.Collaboration;
 using MyTravel.Infrastructure.Services.Collaboration;
+using MyTravel.Application.Interfaces.Expense;
+using MyTravel.Infrastructure.ExternalServices.Expenses;
+using MyTravel.Infrastructure.Services.Expenses;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -115,6 +118,8 @@ builder.Services.AddAuthentication(options =>
 });
 
 //inyeccion de dependecias.
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<IExchangeRateService, ExchangeRateService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITripService, TripService>();
@@ -122,6 +127,7 @@ builder.Services.AddScoped<IItineraryDayService, ItineraryDayService>();
 builder.Services.AddScoped<IActivityService, ActivityService>();
 builder.Services.AddScoped<IFlightService, FlightService>();
 builder.Services.AddScoped<ICollaborationService, CollaborationService>();
+builder.Services.AddScoped<IExpenseService, ExpenseService>();
 builder.Services.AddApplication();
 
 builder.Services.AddControllers(options =>

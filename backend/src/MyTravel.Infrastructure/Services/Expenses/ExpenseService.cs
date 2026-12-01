@@ -111,7 +111,8 @@ public class ExpenseService(
             ExchangeRateUsed = rate,
             ConvertedAmount = convertedAmount,
             Category = dto.Category,
-            Date = dto.Date
+            Date = dto.Date,
+            Notes = dto.Notes
         };
 
         context.Expenses.Add(expense);
@@ -146,6 +147,7 @@ public class ExpenseService(
         expense.ConvertedAmount = convertedAmount;
         expense.Category = dto.Category;
         expense.Date = dto.Date;
+        expense.Notes = dto.Notes;
 
         await context.SaveChangesAsync();
 
@@ -204,6 +206,7 @@ public class ExpenseService(
         ExchangeRate = expense.ExchangeRateUsed,
         ConvertedAmount = expense.ConvertedAmount,
         Category = expense.Category,
-        Date = expense.Date
+        Date = expense.Date,
+        Notes = expense.Notes
     };
 }

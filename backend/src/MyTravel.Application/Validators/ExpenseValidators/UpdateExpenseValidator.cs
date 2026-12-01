@@ -27,6 +27,8 @@ public class UpdateExpenseValidator : AbstractValidator<UpdateExpenseDto>
         RuleFor(x => x.Date)
             .NotEmpty().WithMessage("La fecha del gasto es obligatoria.");
 
-
+        RuleFor(x => x.Notes)
+            .MaximumLength(200).WithMessage("Las notas del gasto no pueden superar los 200 caracteres.")
+            .When(x => !string.IsNullOrWhiteSpace(x.Notes));
     }
 }

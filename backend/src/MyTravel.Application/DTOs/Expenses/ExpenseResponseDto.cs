@@ -15,4 +15,5 @@ public sealed record ExpenseResponseDto
     public string OriginalCurrency { get; init; } = string.Empty;  
     public ExpenseCategory Category { get; init; }
     public DateOnly Date { get; init; }
+    public string? Notes { get; init; }
 }
