@@ -48,6 +48,6 @@ public class UpdateFlightDtoValidator : AbstractValidator<UpdateFlightDto>
             .MaximumLength(10).WithMessage("El número de asiento no puede superar los 10 caracteres.");
 
         RuleFor(x => x.Notes)
-            .MaximumLength(100).WithMessage("Las notas no pueden superar los 100 caracteres.");
+            .MaximumLength(200).WithMessage("Las notas no pueden superar los 200 caracteres.");
     }
 }

@@ -54,7 +54,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
         builder.Entity<Trip>(b =>
         {
             b.Property(t => t.Title).HasMaxLength(120).IsRequired();
-            b.Property(t => t.Description).HasMaxLength(1000);
+            b.Property(t => t.Description).HasMaxLength(500);
             b.Property(t => t.DestinationCountry).HasMaxLength(100).IsRequired();
             b.Property(t => t.DestinationCity).HasMaxLength(100).IsRequired();
             b.Property(t => t.CoverImageUrl).HasMaxLength(500);
@@ -84,7 +84,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             b.Property(d => d.LocationCity).HasMaxLength(100).IsRequired();
             b.Property(d => d.WeatherSumm).HasMaxLength(200);
             b.Property(d => d.TemperatureC).HasPrecision(5, 2);
-            b.Property(d => d.Notes).HasMaxLength(2000);
+            b.Property(d => d.Notes).HasMaxLength(500);
 
             b.HasIndex(d => new { d.TripId, d.DayNumber });
 
@@ -101,7 +101,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             b.Property(a => a.Name).HasMaxLength(150).IsRequired();
             b.Property(a => a.Address).HasMaxLength(300);
             b.Property(a => a.BookingReference).HasMaxLength(50);
-            b.Property(a => a.Notes).HasMaxLength(1000);
+            b.Property(a => a.Notes).HasMaxLength(300);
 
             b.HasIndex(a => new { a.ItineraryDayId, a.OrderIndex });
 
@@ -149,7 +149,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             b.Property(f => f.Terminal).HasMaxLength(20);
             b.Property(f => f.Gate).HasMaxLength(20);
             b.Property(f => f.SeatNumber).HasMaxLength(10);
-            b.Property(f => f.Notes).HasMaxLength(100);
+            b.Property(f => f.Notes).HasMaxLength(200);
         });
     }
 

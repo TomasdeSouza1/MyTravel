@@ -37,6 +37,6 @@ public class CreateActivityDtoValidator : AbstractValidator<CreateActivityDto>
                 .MaximumLength(50).WithMessage("El código de reserva no puede superar los 50 caracteres.");          
                                                                                                                      
             RuleFor(x => x.Notes)                                                                                    
-                .MaximumLength(1000).WithMessage("Las notas de la actividad no pueden superar los 1000 caracteres.");
+                .MaximumLength(300).WithMessage("Las notas de la actividad no pueden superar los 300 caracteres.");
         }
 }
