@@ -121,6 +121,7 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<Guid>, 
             b.Property(e => e.OriginalAmount).HasPrecision(18, 2);
             b.Property(e => e.ConvertedAmount).HasPrecision(18, 2);
             b.Property(e => e.ExchangeRateUsed).HasPrecision(18, 6);
+            b.Property(e => e.Notes).HasMaxLength(200);
 
             b.HasIndex(e => e.ActivityId);
 

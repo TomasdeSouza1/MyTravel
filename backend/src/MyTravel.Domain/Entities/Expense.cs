@@ -12,5 +12,6 @@ public class Expense : BaseEntity
     public decimal ConvertedAmount { get; set; }
     public ExpenseCategory Category { get; set; }
     public DateOnly Date { get; set; }
+    public string? Notes { get; set; }
 
 }
