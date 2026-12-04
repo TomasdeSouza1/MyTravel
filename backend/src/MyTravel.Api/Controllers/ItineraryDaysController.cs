@@ -73,4 +73,43 @@ public class ItineraryDaysController(IItineraryDayService dayService) : Controll
 
         return NoContent();
     }
+
+
+    [HttpPost("api/days/{id:guid}/refresh-weather")]
+    [Authorize]
+    [ProducesResponseType(typeof(ItineraryDayResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RefreshWeather(Guid id, CancellationToken cancelToken)
+    {
+        var userId = User.GetUserId();
+        var updated = await _dayService.RefreshWeatherAsync(id, userId, cancelToken);
+        if (updated == null)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "No encontrado",
+                detail: "El día no existe o no tienes permisos para actualizarlo.");
+        }
+        return Ok(updated);
+    }
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 }
