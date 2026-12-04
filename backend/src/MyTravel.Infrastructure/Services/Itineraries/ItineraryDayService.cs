@@ -2,13 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using MyTravel.Application.DTOs.Activities;
 using MyTravel.Application.DTOs.ItineraryDays;
 using MyTravel.Application.Interfaces.Itinerary;
+using MyTravel.Application.Interfaces.Weather;
 using MyTravel.Domain.Entities;
 using MyTravel.Domain.Enums;
 using MyTravel.Infrastructure.Persistence;
 
+
 namespace MyTravel.Infrastructure.Services.Itineraries;
 
-public class ItineraryDayService(ApplicationDbContext context) : IItineraryDayService
+public class ItineraryDayService(ApplicationDbContext context, IWeatherService weatherService) : IItineraryDayService
 {
     public async Task<ItineraryDayResponseDto?> AddDayAsync(Guid tripId, Guid userId, CreateItineraryDayDto dto)
     {
@@ -106,6 +108,42 @@ public class ItineraryDayService(ApplicationDbContext context) : IItineraryDaySe
 
         await context.SaveChangesAsync();
         return true;
+    }
+
+    public async Task<ItineraryDayResponseDto?> RefreshWeatherAsync(
+        Guid dayId,
+        Guid userId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var day = await context.ItineraryDays                                                                                                          
+                .Include(d => d.Activities.OrderBy(a => a.OrderIndex))                                                                                     
+                .Include(d => d.Trip)                                                                                                                      
+                    .ThenInclude(t => t!.Members)                                                                                                          
+                .FirstOrDefaultAsync(d => d.Id == dayId, cancellationToken); 
+        
+        if (day?.Trip == null) return null;
+        var canEdit = day.Trip.UserId == userId ||                                                                                                         
+                day.Trip.Members.Any(m => m.UserId == userId && (m.Role == MemberRole.Owner || m.Role == MemberRole.Editor));
+        if (!canEdit) return null;
+
+        var weather = day.Activities.Count > 0                                                                                                         
+                ? await weatherService.GetWeatherByCoordinatesAsync(                                                                                       
+                    day.Activities[0].Latitude,                                                                                                            
+                    day.Activities[0].Longitude,                                                                                                           
+                    day.Date,                                                                                                                              
+                    cancellationToken)                                                                                                                     
+                : await weatherService.GetWeatherByLocationAsync(                                                                                          
+                    day.LocationCity,                                                                                                                      
+                    day.LocationCountry,                                                                                                                   
+                    day.Date,                                                                                                                              
+                    cancellationToken); 
+
+        day.WeatherSumm = weather?.WeatherSumm;
+        day.TemperatureC = weather?.TemperatureC;
+
+        await context.SaveChangesAsync(cancellationToken);
+        return MapToResponseDto(day);
     }
 
     private static ItineraryDayResponseDto MapToResponseDto(ItineraryDay day) => new()
