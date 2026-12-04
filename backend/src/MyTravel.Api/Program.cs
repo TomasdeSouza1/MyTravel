@@ -26,6 +26,10 @@ using MyTravel.Infrastructure.Services.Collaboration;
 using MyTravel.Application.Interfaces.Expense;
 using MyTravel.Infrastructure.ExternalServices.Expenses;
 using MyTravel.Infrastructure.Services.Expenses;
+using MyTravel.Application.Interfaces.Weather;
+using MyTravel.Infrastructure.ExternalServices.Weather;
+using MyTravel.Application.Interfaces.Routing;
+using MyTravel.Infrastructure.ExternalServices.Routing;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -116,10 +120,14 @@ builder.Services.AddAuthentication(options =>
         ClockSkew = TimeSpan.Zero
     };
 });
-
 //inyeccion de dependecias.
 builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<IWeatherService, OpenMeteoWeatherService>();
 builder.Services.AddHttpClient<IExchangeRateService, ExchangeRateService>();
+builder.Services.AddHttpClient<IRoutingService, OsrmRoutingService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(8);
+});
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITripService, TripService>();
