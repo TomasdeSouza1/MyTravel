@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using MyTravel.Application.DTOs.Routing;
 using MyTravel.Application.Interfaces.Routing;
 using MyTravel.Domain.Entities;
@@ -13,12 +14,16 @@ using MyTravel.Infrastructure.Persistence;
 
 namespace MyTravel.Infrastructure.ExternalServices.Routing;
 
-public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpClient, IMemoryCache mcache) : IRoutingService
+public class OsrmRoutingService(
+    ApplicationDbContext context,
+    HttpClient httpClient,
+    IMemoryCache mcache,
+    ILogger<OsrmRoutingService> logger) : IRoutingService
 {
     private static readonly TimeSpan RouteCacheDuration = TimeSpan.FromMinutes(15);
 
-    public async Task<DayRouteResponseDto?> GetRouteResponseDtoAsync(
-        Guid dayID,
+    public async Task<DayRouteResponseDto?> GetDayRouteAsync(
+        Guid dayId,
         Guid? userId,
         string profile = "foot",
         CancellationToken cancellationToken = default)
@@ -28,7 +33,7 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
             .Include(d => d.Trip)
                 .ThenInclude(t => t!.Members)
             .Include(d => d.Activities)
-            .FirstOrDefaultAsync(d => d.Id == dayID, cancellationToken);
+            .FirstOrDefaultAsync(d => d.Id == dayId, cancellationToken);
 
         if (day?.Trip is null) return null;
 
@@ -39,14 +44,19 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
         if (!canView) return null;
 
         var normalizedProfile = NormalizeProfile(profile);
-        var orderedActivities = day.Activities.OrderBy(a => a.OrderIndex).ToList();
+        var orderedActivities = day.Activities
+            .Where(HasValidCoordinates)
+            .OrderBy(a => a.OrderIndex)
+            .ThenBy(a => a.StartTime)
+            .ThenBy(a => a.Id)
+            .ToList();
 
         if (orderedActivities.Count < 2)
         {
-            return BuildEmptyRoute(dayID, normalizedProfile, orderedActivities);
+            return BuildEmptyRoute(dayId, normalizedProfile, orderedActivities);
         }
 
-        return await CalculateRouteForActivitiesAsync(dayID, orderedActivities, normalizedProfile, cancellationToken);
+        return await CalculateRouteForActivitiesAsync(dayId, orderedActivities, normalizedProfile, cancellationToken);
     }
 
     public async Task<DayRouteResponseDto?> OptimizeDayRouteAsync(
@@ -70,7 +80,14 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
         if (!canEdit) return null;
 
         var normalizedProfile = NormalizeProfile(profile);
-        var activities = day.Activities.OrderBy(a => a.OrderIndex).ToList();
+        var allActivities = day.Activities
+            .OrderBy(a => a.OrderIndex)
+            .ThenBy(a => a.StartTime)
+            .ThenBy(a => a.Id)
+            .ToList();
+
+        var activities = allActivities.Where(HasValidCoordinates).ToList();
+        var unlocatedActivities = allActivities.Where(a => !HasValidCoordinates(a)).ToList();
 
         if (activities.Count < 2)
         {
@@ -79,11 +96,19 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
 
         if (activities.Count == 2)
         {
+            var combined = activities.Concat(unlocatedActivities).ToList();
+            if (combined.Select((a, idx) => a.OrderIndex != idx).Any(changed => changed))
+            {
+                PersistOrder(combined);
+                await context.SaveChangesAsync(cancellationToken);
+            }
+
             return await CalculateRouteForActivitiesAsync(dayId, activities, normalizedProfile, cancellationToken);
         }
 
         var coords = BuildCoordinatesParam(activities);
-        var url = $"https://router.project-osrm.org/trip/v1/{normalizedProfile}/{coords}?source=first&roundtrip=false&overview=full&geometries=geojson";
+        var baseUrl = GetProfileBaseUrl(normalizedProfile);
+        var url = $"{baseUrl}/trip/v1/{normalizedProfile}/{coords}?source=first&destination=last&roundtrip=false&overview=full&geometries=geojson";
 
         try
         {
@@ -91,7 +116,7 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
             if (osrm?.Code == "Ok" &&
                 osrm.Waypoints is not null &&
                 osrm.Waypoints.Count == activities.Count &&
-                osrm.Trips is { Count: > 0 })
+                osrm.Trips is { Count: 1 })
             {
                 var optimized = activities
                     .Select((activity, idx) => (activity, newPos: osrm.Waypoints[idx].WaypointIndex))
@@ -99,19 +124,20 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
                     .Select(x => x.activity)
                     .ToList();
 
-                PersistOrder(optimized);
+                PersistOrder([.. optimized, .. unlocatedActivities]);
                 await context.SaveChangesAsync(cancellationToken);
 
                 return BuildDtoFromOsrmRoute(dayId, normalizedProfile, optimized, osrm.Trips[0]);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException ||
+                                   (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            // Fallback a Nearest Neighbor local si OSRM no responde
+            logger.LogWarning(ex, "OSRM falló para el día {DayId} con perfil {Profile}. Usando fallback local.", dayId, normalizedProfile);
         }
 
         var nearestNeighborOrder = OptimizeWithNearestNeighbor(activities);
-        PersistOrder(nearestNeighborOrder);
+        PersistOrder([.. nearestNeighborOrder, .. unlocatedActivities]);
         await context.SaveChangesAsync(cancellationToken);
 
         return BuildFallbackRoute(dayId, normalizedProfile, nearestNeighborOrder);
@@ -124,29 +150,30 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
         CancellationToken cancellationToken)
     {
         var coords = BuildCoordinatesParam(activities);
-        var scheduleSignature = string.Join("|", activities.Select(a => $"{a.Id}:{a.StartTime:HHmm}-{a.EndTime:HHmm}"));
-        var cacheKey = $"osrm_route_{normalizedProfile}_{coords}_{scheduleSignature}";
+        var cacheKey = $"routing:{normalizedProfile}:{coords}";
 
-        if (mcache.TryGetValue(cacheKey, out DayRouteResponseDto? cached) && cached is not null)
+        if (mcache.TryGetValue(cacheKey, out OsrmRouteData? cachedRoute) && cachedRoute is not null)
         {
-            return cached;
+            return BuildDtoFromOsrmRoute(dayId, normalizedProfile, activities, cachedRoute);
         }
 
-        var url = $"https://router.project-osrm.org/route/v1/{normalizedProfile}/{coords}?overview=full&geometries=geojson";
+        var baseUrl = GetProfileBaseUrl(normalizedProfile);
+        var url = $"{baseUrl}/route/v1/{normalizedProfile}/{coords}?overview=full&geometries=geojson";
 
         try
         {
             var osrm = await httpClient.GetFromJsonAsync<OsrmRouteApiResponse>(url, cancellationToken);
             if (osrm?.Code == "Ok" && osrm.Routes is { Count: > 0 })
             {
-                var dto = BuildDtoFromOsrmRoute(dayId, normalizedProfile, activities, osrm.Routes[0]);
-                mcache.Set(cacheKey, dto, RouteCacheDuration);
-                return dto;
+                var routeData = osrm.Routes[0];
+                mcache.Set(cacheKey, routeData, RouteCacheDuration);
+                return BuildDtoFromOsrmRoute(dayId, normalizedProfile, activities, routeData);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or NotSupportedException ||
+                                   (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            // Fallback a Haversine
+            logger.LogWarning(ex, "OSRM falló para el día {DayId} con perfil {Profile}. Usando fallback local.", dayId, normalizedProfile);
         }
 
         return BuildFallbackRoute(dayId, normalizedProfile, activities);
@@ -176,8 +203,9 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
             }
             else
             {
-                distanceKm = Math.Round(CalculateHaversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude), 2);
-                durationMinutes = Math.Round((distanceKm / GetAverageSpeedKmh(normalizedProfile)) * 60.0, 1);
+                var rawDistanceKm = CalculateHaversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude);
+                distanceKm = Math.Round(rawDistanceKm, 2);
+                durationMinutes = Math.Round((rawDistanceKm / GetAverageSpeedKmh(normalizedProfile)) * 60.0, 1);
             }
 
             legs.Add(new RouteLegDto
@@ -220,11 +248,14 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
             var from = activities[i];
             var to = activities[i + 1];
 
-            var distanceKm = Math.Round(CalculateHaversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude), 2);
-            var durationMinutes = Math.Round((distanceKm / speedKmh) * 60.0, 1);
+            var rawDistanceKm = CalculateHaversineKm(from.Latitude, from.Longitude, to.Latitude, to.Longitude);
+            var rawDurationMinutes = (rawDistanceKm / speedKmh) * 60.0;
 
-            totalDistanceKm += distanceKm;
-            totalDurationMinutes += durationMinutes;
+            totalDistanceKm += rawDistanceKm;
+            totalDurationMinutes += rawDurationMinutes;
+
+            var distanceKm = Math.Round(rawDistanceKm, 2);
+            var durationMinutes = Math.Round(rawDurationMinutes, 1);
 
             legs.Add(new RouteLegDto
             {
@@ -286,6 +317,9 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
         return ordered;
     }
 
+    private static bool HasValidCoordinates(Activity activity) =>
+        activity.Latitude != 0 || activity.Longitude != 0;
+
     private static void PersistOrder(List<Activity> orderedActivities)
     {
         for (var i = 0; i < orderedActivities.Count; i++)
@@ -302,6 +336,13 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
             _ => "foot"
         };
 
+    private static string GetProfileBaseUrl(string normalizedProfile) => normalizedProfile switch
+    {
+        "driving" => "https://routing.openstreetmap.de/routed-car",
+        "bike" => "https://routing.openstreetmap.de/routed-bike",
+        _ => "https://routing.openstreetmap.de/routed-foot"
+    };
+
     private static string BuildCoordinatesParam(IReadOnlyList<Activity> activities) =>
         string.Join(";", activities.Select(a =>
             $"{a.Longitude.ToString(CultureInfo.InvariantCulture)},{a.Latitude.ToString(CultureInfo.InvariantCulture)}"));
@@ -316,6 +357,7 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
                 Math.Cos(ToRadians(lat1)) * Math.Cos(ToRadians(lat2)) *
                 Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
 
+        a = Math.Clamp(a, 0.0, 1.0);
         var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
         return earthRadiusKm * c;
     }
@@ -334,7 +376,10 @@ public class OsrmRoutingService(ApplicationDbContext context, HttpClient httpCli
         if (from.EndTime == default || to.StartTime == default)
             return false;
 
-        var availableMinutes = (to.StartTime - from.EndTime).TotalMinutes;
+        if (to.StartTime < from.EndTime)
+            return true;
+
+        var availableMinutes = (to.StartTime.ToTimeSpan() - from.EndTime.ToTimeSpan()).TotalMinutes;
         return availableMinutes < travelMinutes;
     }
 

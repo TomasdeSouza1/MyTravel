@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using MyTravel.Api.Extensions;
 using MyTravel.Application.DTOs.Routing;
 using MyTravel.Application.Interfaces.Routing;
@@ -20,7 +21,7 @@ public class RoutingController(IRoutingService routingService) : ControllerBase
         CancellationToken cancellationToken = default)
     {
         Guid? userId = User.Identity?.IsAuthenticated == true ? User.GetUserId() : null;
-        var result = await routingService.GetRouteResponseDtoAsync(dayId, userId, profile, cancellationToken);
+        var result = await routingService.GetDayRouteAsync(dayId, userId, profile, cancellationToken);
 
         if (result is null)
         {
@@ -35,6 +36,7 @@ public class RoutingController(IRoutingService routingService) : ControllerBase
 
     [HttpPost("api/days/{dayId:guid}/route/optimize")]
     [Authorize]
+    [EnableRateLimiting("strict-by-ip")]
     [ProducesResponseType(typeof(DayRouteResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> OptimizeDayRoute(
