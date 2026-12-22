@@ -11,7 +11,12 @@ namespace MyTravel.Infrastructure.Services.Pdf;
 
 public sealed class TripPdfGenerator : ITripPdfGenerator
 {
-    public byte[] GenerateTripPDF(TripDetailResponseDto trip, TripBudgetSummaryDto? BudgetSumm)
+    static TripPdfGenerator()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+    }
+
+    public byte[] GenerateTripPdf(TripDetailResponseDto trip, TripBudgetSummaryDto? budgetSummary)
     {
         return Document.Create(container =>
         {
@@ -21,14 +26,14 @@ public sealed class TripPdfGenerator : ITripPdfGenerator
                 page.Margin(1.5f, Unit.Centimetre);
                 page.DefaultTextStyle(x => x.FontSize(10).FontColor(Colors.Grey.Darken4));
 
-                page.Header().Element(c => ComposeHeader(c, trip));
-
                 page.Content().PaddingVertical(12).Column(col =>
                 {
                     col.Spacing(14);
 
-                    if (BudgetSumm is not null)
-                        col.Item().Element(c => ComposeBudget(c, BudgetSumm));
+                    col.Item().Element(c => ComposeHeader(c, trip));
+
+                    if (budgetSummary is not null)
+                        col.Item().Element(c => ComposeBudget(c, budgetSummary));
 
                     if (trip.Flights.Count > 0)
                         col.Item().Element(c => ComposeFlights(c, trip.Flights));
@@ -55,7 +60,12 @@ public sealed class TripPdfGenerator : ITripPdfGenerator
             col.Spacing(4);
             col.Item().Text(trip.Title).FontSize(20).Bold().FontColor(Colors.Blue.Darken3);
 
-            col.Item().Text($"{trip.DestinationCity}, {trip.DestinationCountry}  •  {trip.StartDate:dd/MM/yyyy} - {trip.EndDate:dd/MM/yyyy}")
+            var destination = string.Join(", ", new[] { trip.DestinationCity, trip.DestinationCountry }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+            var dateRange = $"{trip.StartDate:dd/MM/yyyy} - {trip.EndDate:dd/MM/yyyy}";
+            var subtitle = string.IsNullOrEmpty(destination) ? dateRange : $"{destination}  •  {dateRange}";
+
+            col.Item().Text(subtitle)
                 .FontSize(11).SemiBold().FontColor(Colors.Grey.Darken2);
 
             if (!string.IsNullOrWhiteSpace(trip.Description))
@@ -92,7 +102,7 @@ public sealed class TripPdfGenerator : ITripPdfGenerator
 
             foreach (var flight in flights.OrderBy(f => f.DepartureTime))
             {
-                col.Item().Border(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(card =>
+                col.Item().ShowEntire().Border(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(card =>
                 {
                     card.Spacing(2);
                     card.Item().Text($"{flight.Airline} {flight.FlightNumber}  •  {flight.DepartureAirport} → {flight.ArrivalAirport}")
@@ -136,12 +146,14 @@ public sealed class TripPdfGenerator : ITripPdfGenerator
                 {
                     dayCol.Spacing(4);
 
-                    var location = string.IsNullOrWhiteSpace(day.LocationCity)
-                        ? day.LocationCountry
-                        : $"{day.LocationCity}, {day.LocationCountry}";
+                    var location = string.Join(", ", new[] { day.LocationCity, day.LocationCountry }
+                        .Where(s => !string.IsNullOrWhiteSpace(s)));
+                    var dayHeader = string.IsNullOrEmpty(location)
+                        ? $"Día {day.DayNumber} — {day.Date:dd/MM/yyyy}"
+                        : $"Día {day.DayNumber} — {day.Date:dd/MM/yyyy}  ({location})";
 
                     dayCol.Item().Background(Colors.Blue.Lighten5).Padding(6)
-                        .Text($"Día {day.DayNumber} — {day.Date:dd/MM/yyyy}  ({location})")
+                        .Text(dayHeader)
                         .FontSize(11).Bold().FontColor(Colors.Blue.Darken3);
 
                     if (!string.IsNullOrWhiteSpace(day.WeatherSumm) || day.TemperatureC.HasValue)
@@ -156,7 +168,7 @@ public sealed class TripPdfGenerator : ITripPdfGenerator
 
                     foreach (var activity in day.Activities.OrderBy(a => a.OrderIndex))
                     {
-                        dayCol.Item().PaddingLeft(8).BorderLeft(2).BorderColor(Colors.Blue.Lighten2).PaddingLeft(6).Column(act =>
+                        dayCol.Item().ShowEntire().PaddingLeft(8).BorderLeft(2).BorderColor(Colors.Blue.Lighten2).PaddingLeft(6).Column(act =>
                         {
                             act.Spacing(1);
                             act.Item().Text($"{activity.StartTime:HH:mm} - {activity.EndTime:HH:mm}  |  {activity.Name} [{activity.Category}]")
