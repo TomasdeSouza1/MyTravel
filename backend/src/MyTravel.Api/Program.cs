@@ -30,6 +30,10 @@ using MyTravel.Application.Interfaces.Weather;
 using MyTravel.Infrastructure.ExternalServices.Weather;
 using MyTravel.Application.Interfaces.Routing;
 using MyTravel.Infrastructure.ExternalServices.Routing;
+using MyTravel.Application.Interfaces.Pdf;
+using MyTravel.Infrastructure.BackgroundJobs.Pdf;
+using MyTravel.Infrastructure.Services.Pdf;
+using QuestPDF.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -138,6 +142,10 @@ builder.Services.AddScoped<IFlightService, FlightService>();
 builder.Services.AddScoped<ICollaborationService, CollaborationService>();
 builder.Services.AddScoped<IExpenseService, ExpenseService>();
 builder.Services.AddApplication();
+builder.Services.AddSingleton<PdfExportChannel>();
+builder.Services.AddHostedService<PdfExportBackgroundService>();
+builder.Services.AddScoped<ITripPdfGenerator, TripPdfGenerator>();
+builder.Services.AddScoped<IPdfExportService, PdfExportService>();
 
 builder.Services.AddControllers(options =>
 {
@@ -164,5 +172,6 @@ app.UseAuthorization();
 //Endpoint de salud del sistema 
 app.MapHealthChecks("/health");
 app.MapControllers().RequireRateLimiting("fixed-by-ip");
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 app.Run();
