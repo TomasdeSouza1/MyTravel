@@ -1,38 +1,32 @@
-using System;
 using System.Threading.Channels;
 
 namespace MyTravel.Infrastructure.BackgroundJobs.Pdf;
 
-public sealed class  PdfExportChannel
+public sealed class PdfExportChannel
 {
-    private readonly Channel<PdfExportJobTime> _channel; 
+    private readonly Channel<PdfExportJobItem> _channel;
 
     public PdfExportChannel()
     {
         var options = new BoundedChannelOptions(100)
         {
-          FullMode = BoundedChannelFullMode.Wait,
-          SingleReader = true,
-          SingleWriter = false  
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
         };
 
-        _channel = Channel.CreateBounded<PdfExportJobTime>(options);
+        _channel = Channel.CreateBounded<PdfExportJobItem>(options);
     }
 
-    public ValueTask EnqueueAsync(PdfExportJobTime item, CancellationToken ct = default)
+    public bool TryEnqueue(PdfExportJobItem item) => _channel.Writer.TryWrite(item);
+
+    public ValueTask EnqueueAsync(PdfExportJobItem item, CancellationToken ct = default)
     {
-        return _channel.Writer.WriteAsync(item,ct);
+        return _channel.Writer.WriteAsync(item, ct);
     }
 
-    public IAsyncEnumerable<PdfExportJobTime> ReadAllAsync(CancellationToken ct)
+    public IAsyncEnumerable<PdfExportJobItem> ReadAllAsync(CancellationToken ct)
     {
         return _channel.Reader.ReadAllAsync(ct);
     }
-
-
-
-
-
-
-
 }

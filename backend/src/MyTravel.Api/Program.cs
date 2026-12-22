@@ -143,6 +143,7 @@ builder.Services.AddScoped<ICollaborationService, CollaborationService>();
 builder.Services.AddScoped<IExpenseService, ExpenseService>();
 builder.Services.AddApplication();
 builder.Services.AddSingleton<PdfExportChannel>();
+builder.Services.AddSingleton<PdfExportJobStore>();
 builder.Services.AddHostedService<PdfExportBackgroundService>();
 builder.Services.AddScoped<ITripPdfGenerator, TripPdfGenerator>();
 builder.Services.AddScoped<IPdfExportService, PdfExportService>();

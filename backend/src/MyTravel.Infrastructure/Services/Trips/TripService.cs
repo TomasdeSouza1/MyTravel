@@ -187,6 +187,14 @@ public class TripService(ApplicationDbContext context) : ITripService
         };
     }
 
+    public async Task<bool> CanViewTripAsync(Guid tripId, Guid? userId)
+    {
+        return await context.Trips
+            .AsNoTracking()
+            .AnyAsync(t => t.Id == tripId &&
+                (t.IsPublic || (userId.HasValue && (t.UserId == userId.Value || t.Members.Any(m => m.UserId == userId.Value)))));
+    }
+
     public async Task<TripResponseDto?> UpdateTripAsync(Guid tripId, Guid userId, UpdateTripDto dto)
     {
         var trip = await context.Trips
